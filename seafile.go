@@ -455,13 +455,11 @@ func (s *server) seafileRenameMove(ctx context.Context, _ *mcp.CallToolRequest, 
 	if err != nil {
 		return fail(err)
 	}
-	form := url.Values{"operation": {in.Operation}}
-	if in.Operation == "rename" {
-		if in.NewName == "" {
-			return fail(fmt.Errorf("newname is required for rename"))
-		}
-		form.Set("newname", in.NewName)
-	} else {
+	if sub == "/" {
+		return fail(fmt.Errorf("cannot %s library root", in.Operation))
+	}
+
+	if in.Operation == "move" {
 		if in.DstPath == "" {
 			return fail(fmt.Errorf("dst_path is required for move"))
 		}
@@ -469,23 +467,51 @@ func (s *server) seafileRenameMove(ctx context.Context, _ *mcp.CallToolRequest, 
 		if err != nil {
 			return fail(err)
 		}
-		form.Set("dst_repo", dstRepo)
-		form.Set("dst_dir", dstDir)
+		parentDir := path.Dir(sub)
+		if parentDir == "." || parentDir == "" {
+			parentDir = "/"
+		}
+		name := path.Base(sub)
+		payload, err := json.Marshal(map[string]any{
+			"src_repo_id":    repo,
+			"src_parent_dir": parentDir,
+			"src_dirents":    []string{name},
+			"dst_repo_id":    dstRepo,
+			"dst_parent_dir": dstDir,
+		})
+		if err != nil {
+			return fail(err)
+		}
+		code, b, err := s.sf.doUser(ctx, email, http.MethodPost,
+			"/api/v2.1/repos/sync-batch-move-item/",
+			map[string]string{"Content-Type": "application/json"},
+			payload)
+		if err != nil {
+			return fail(err)
+		}
+		if code >= 400 {
+			return fail(fmt.Errorf("seafile move http %d: %s", code, snippet(b)))
+		}
+		return text(string(b))
 	}
 
-	kind := "file"
+	if in.NewName == "" {
+		return fail(fmt.Errorf("newname is required for rename"))
+	}
+	form := url.Values{"operation": {"rename"}, "newname": {in.NewName}}
+	apiPath := "/api/v2.1/repos/" + repo + "/file/?" + url.Values{"p": {sub}}.Encode()
 	if in.IsDir {
-		kind = "dir"
+		apiPath = "/api2/repos/" + repo + "/dir/?" + url.Values{"p": {sub}}.Encode()
 	}
 	code, b, err := s.sf.doUser(ctx, email, http.MethodPost,
-		"/api2/repos/"+repo+"/"+kind+"/?"+url.Values{"p": {sub}}.Encode(),
+		apiPath,
 		map[string]string{"Content-Type": "application/x-www-form-urlencoded"},
 		[]byte(form.Encode()))
 	if err != nil {
 		return fail(err)
 	}
 	if code >= 400 {
-		return fail(fmt.Errorf("seafile %s http %d: %s", in.Operation, code, snippet(b)))
+		return fail(fmt.Errorf("seafile rename http %d: %s", code, snippet(b)))
 	}
 	return text(string(b))
 }
