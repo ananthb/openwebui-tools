@@ -15,7 +15,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const version = "v0.4.1"
+const version = "v0.4.2"
 
 type config struct {
 	Addr                   string
