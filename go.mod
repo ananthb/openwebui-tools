@@ -3,7 +3,7 @@ module github.com/ananthb/openwebui-tools
 go 1.26.4
 
 require (
-	github.com/golang-jwt/jwt/v5 v5.3.1
+	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 )
 
