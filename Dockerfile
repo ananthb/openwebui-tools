@@ -6,7 +6,7 @@ RUN go mod download
 COPY *.go ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/openwebui-tools .
 
-FROM alpine:3.21
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates
 COPY --from=build /out/openwebui-tools /usr/local/bin/openwebui-tools
 ENV ADDR=:8090
