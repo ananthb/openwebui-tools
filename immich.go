@@ -85,6 +85,9 @@ func (s *server) immichHeaders(ctx context.Context) (map[string]string, error) {
 	}
 	key := s.appToken(u, "immich", s.cfg.ImmichKey)
 	if key == "" {
+		if s.cfg.LinkAddr != "" {
+			return nil, s.connectionURLError("immich", fmt.Errorf("no Immich key"))
+		}
 		return nil, fmt.Errorf("no Immich key: call set_token(app=\"immich\", token=...) once")
 	}
 	return map[string]string{"x-api-key": key}, nil
@@ -97,7 +100,7 @@ func (s *server) immichGet(ctx context.Context, apiPath string) (*mcp.CallToolRe
 	}
 	v, err := getJSON(ctx, strings.TrimRight(s.cfg.ImmichURL, "/")+apiPath, h)
 	if err != nil {
-		return fail(err)
+		return fail(s.appRequestError("immich", err))
 	}
 	return text(v)
 }
@@ -112,6 +115,9 @@ func (s *server) immichDo(ctx context.Context, method, apiPath string, payload a
 		return fail(err)
 	}
 	if code >= 400 {
+		if code == http.StatusUnauthorized && s.cfg.LinkAddr != "" {
+			return fail(s.appRequestError("immich", &appHTTPError{code: code}))
+		}
 		return fail(fmt.Errorf("immich http %d: %s", code, snippet(b)))
 	}
 	if len(strings.TrimSpace(string(b))) == 0 {

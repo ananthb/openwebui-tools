@@ -95,6 +95,9 @@ func (s *server) mealieHeaders(ctx context.Context) (map[string]string, error) {
 	}
 	tok := s.appToken(u, "mealie", s.cfg.MealieToken)
 	if tok == "" {
+		if s.cfg.LinkAddr != "" {
+			return nil, s.connectionURLError("mealie", fmt.Errorf("no Mealie token"))
+		}
 		return nil, fmt.Errorf("no Mealie token: call set_token(app=\"mealie\", token=...) once")
 	}
 	return map[string]string{"Authorization": "Bearer " + tok}, nil
@@ -107,7 +110,7 @@ func (s *server) mealieGet(ctx context.Context, apiPath string) (*mcp.CallToolRe
 	}
 	v, err := getJSON(ctx, strings.TrimRight(s.cfg.MealieURL, "/")+apiPath, h)
 	if err != nil {
-		return fail(err)
+		return fail(s.appRequestError("mealie", err))
 	}
 	return text(v)
 }
@@ -122,6 +125,9 @@ func (s *server) mealieDo(ctx context.Context, method, apiPath string, payload a
 		return fail(err)
 	}
 	if code >= 400 {
+		if code == http.StatusUnauthorized && s.cfg.LinkAddr != "" {
+			return fail(s.appRequestError("mealie", &appHTTPError{code: code}))
+		}
 		return fail(fmt.Errorf("mealie http %d: %s", code, snippet(b)))
 	}
 	if len(strings.TrimSpace(string(b))) == 0 {
@@ -153,11 +159,11 @@ func (s *server) mealieTags(ctx context.Context, _ *mcp.CallToolRequest, _ Empty
 	base := strings.TrimRight(s.cfg.MealieURL, "/")
 	tags, err := getJSON(ctx, base+"/api/organizers/tags", h)
 	if err != nil {
-		return fail(err)
+		return fail(s.appRequestError("mealie", err))
 	}
 	cats, err := getJSON(ctx, base+"/api/organizers/categories", h)
 	if err != nil {
-		return fail(err)
+		return fail(s.appRequestError("mealie", err))
 	}
 	return text(map[string]any{"tags": tags, "categories": cats})
 }

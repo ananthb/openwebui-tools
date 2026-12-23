@@ -35,18 +35,18 @@ func TestObsidianLink(t *testing.T) {
 	s := newServer(config{LinkAddr: ":8091", WebUIOrigin: origin, WebUIURL: webui.URL,
 		FNSURL: fns.URL, FNSPortal: "https://notes.example", StorePath: filepath.Join(t.TempDir(), "tokens.json")})
 	request := func(method, requestOrigin, session, action, token string) *httptest.ResponseRecorder {
-		form := url.Values{"action": {action}, "token": {token}, "user": {"bob"}}
-		r := httptest.NewRequest(method, origin+obsidianLinkPath, strings.NewReader(form.Encode()))
+		form := url.Values{"action": {action}, "token": {token}, "user": {"bob"}, "app": {"obsidian"}}
+		r := httptest.NewRequest(method, origin+connectionsPath, strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.Header.Set("Origin", requestOrigin)
 		if session != "" {
 			r.AddCookie(&http.Cookie{Name: "token", Value: session})
 		}
 		w := httptest.NewRecorder()
-		s.obsidianLink(w, r)
+		s.connections(w, r)
 		return w
 	}
-	if w := request("GET", "", "", "", ""); w.Code != http.StatusUnauthorized {
+	if w := request("GET", "", "", "", ""); w.Code != http.StatusSeeOther {
 		t.Fatalf("anonymous request got %d", w.Code)
 	}
 	if w := request("POST", "https://other.example", "alice-session", "connect", "valid-token"); w.Code != http.StatusForbidden {
@@ -81,5 +81,61 @@ func TestObsidianLink(t *testing.T) {
 	}
 	if _, exists := s.store.get("alice", "obsidian"); exists {
 		t.Fatal("token still exists after disconnect")
+	}
+}
+
+func TestConnectionsMealieAndImmich(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/auths/":
+			if cookie, err := r.Cookie("token"); err == nil && cookie.Value == "alice-session" {
+				io.WriteString(w, `{"id":"alice","role":"user"}`)
+				return
+			}
+		case "/api/users/self":
+			if r.Method == http.MethodGet && r.Header.Get("Authorization") == "Bearer mealie-token" {
+				io.WriteString(w, `{"id":"mealie-user"}`)
+				return
+			}
+		case "/api/auth/validateToken":
+			if r.Method == http.MethodPost && r.Header.Get("X-API-Key") == "immich-token" {
+				io.WriteString(w, `{"authStatus":true}`)
+				return
+			}
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer upstream.Close()
+
+	const origin = "https://webui.example"
+	s := newServer(config{LinkAddr: ":8091", WebUIOrigin: origin, WebUIURL: upstream.URL,
+		MealieURL: upstream.URL, ImmichURL: upstream.URL, StorePath: filepath.Join(t.TempDir(), "tokens.json")})
+	for _, app := range []string{"mealie", "immich"} {
+		for _, tc := range []struct {
+			action, token string
+			code          int
+		}{
+			{"connect", app + "-token", http.StatusSeeOther},
+			{"connect", "invalid-token", http.StatusOK},
+			{"disconnect", "", http.StatusSeeOther},
+		} {
+			body := url.Values{"app": {app}, "action": {tc.action}, "token": {tc.token}}.Encode()
+			r := httptest.NewRequest(http.MethodPost, origin+connectionsPath, strings.NewReader(body))
+			r.AddCookie(&http.Cookie{Name: "token", Value: "alice-session"})
+			r.Header.Set("Origin", origin)
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			w := httptest.NewRecorder()
+			s.connections(w, r)
+			if w.Code != tc.code || strings.Contains(w.Body.String(), tc.token) && tc.token != "" {
+				t.Fatalf("%s %s returned %d or exposed token", app, tc.action, w.Code)
+			}
+			want := app + "-token"
+			if tc.action == "disconnect" {
+				want = ""
+			}
+			if token, _ := s.store.get("alice", app); token != want {
+				t.Fatalf("%s %s did not preserve expected connection state", app, tc.action)
+			}
+		}
 	}
 }
