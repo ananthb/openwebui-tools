@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -61,13 +62,37 @@ func getJSON(ctx context.Context, rawurl string, headers map[string]string) (any
 		return nil, err
 	}
 	if code >= 400 {
-		return nil, fmt.Errorf("http %d: %s", code, snippet(b))
+		return nil, &appHTTPError{code: code, detail: snippet(b)}
 	}
 	var out any
 	if err := json.Unmarshal(b, &out); err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+type appHTTPError struct {
+	code   int
+	detail string
+}
+
+func (e *appHTTPError) Error() string {
+	return fmt.Sprintf("http %d: %s", e.code, e.detail)
+}
+
+func (s *server) connectionURLError(app string, err error) error {
+	if s.cfg.LinkAddr != "" {
+		return fmt.Errorf("%w. Manage the credential at %s%s#%s", err, s.cfg.WebUIOrigin, connectionsPath, app)
+	}
+	return err
+}
+
+func (s *server) appRequestError(app string, err error) error {
+	var response *appHTTPError
+	if errors.As(err, &response) && response.code == http.StatusUnauthorized && s.cfg.LinkAddr != "" {
+		return s.connectionURLError(app, fmt.Errorf("%s rejected the credential (HTTP 401)", app))
+	}
+	return err
 }
 
 func doJSON(ctx context.Context, method, rawurl string, headers map[string]string, payload any) (int, []byte, error) {
@@ -188,11 +213,12 @@ func (s *server) appToken(user *User, app, shared string) string {
 }
 
 func (s *server) registerAuthTools(srv *mcp.Server) {
-	description := "Store your personal token for an app (mealie, immich, or obsidian; fns is accepted as an alias for obsidian). For obsidian, mint a REST token in the Fast Note Sync WebGUI with scope p:rest c:* f:* or c:openwebui-tools. Call with an empty token to forget it."
-	if s.cfg.LinkAddr != "" {
-		description = "Store or forget your personal Mealie or Immich token. Manage Obsidian at " + s.fns.linkURL
+	if s.cfg.LinkAddr == "" {
+		mcp.AddTool(srv, &mcp.Tool{
+			Name:        "set_token",
+			Description: "Store your personal token for Mealie, Immich, or Obsidian. Call with an empty token to forget it.",
+		}, s.setToken)
 	}
-	mcp.AddTool(srv, &mcp.Tool{Name: "set_token", Description: description}, s.setToken)
 	mcp.AddTool(srv, &mcp.Tool{Name: "token_status", Description: "Show the logged-in user and which apps have tokens or auto-auth configured."}, s.tokenStatus)
 }
 
@@ -204,9 +230,6 @@ func (s *server) setToken(ctx context.Context, _ *mcp.CallToolRequest, in tokenI
 	app := strings.ToLower(strings.TrimSpace(in.App))
 	if app == "fns" {
 		app = "obsidian"
-	}
-	if app == "obsidian" && s.cfg.LinkAddr != "" {
-		return fail(fmt.Errorf("manage Obsidian at %s", s.fns.linkURL))
 	}
 	if app != "mealie" && app != "immich" && app != "obsidian" {
 		return fail(fmt.Errorf("app must be mealie, immich, or obsidian"))
@@ -232,7 +255,7 @@ func (s *server) tokenStatus(ctx context.Context, _ *mcp.CallToolRequest, _ Empt
 
 	seafileAuto := s.sf.baseURL != "" && (s.sf.cfgAdminToken != "" || (s.sf.adminEmail != "" && s.sf.adminPassword != ""))
 
-	return text(map[string]any{
+	result := map[string]any{
 		"user": map[string]string{
 			"id":    u.ID,
 			"email": u.Email,
@@ -258,5 +281,9 @@ func (s *server) tokenStatus(ctx context.Context, _ *mcp.CallToolRequest, _ Empt
 				"shared_fallback": s.cfg.ImmichKey != "",
 			},
 		},
-	})
+	}
+	if s.cfg.LinkAddr != "" {
+		result["connections_url"] = s.cfg.WebUIOrigin + connectionsPath
+	}
+	return text(result)
 }

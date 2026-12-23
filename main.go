@@ -16,7 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const version = "v0.5.0"
+const version = "v0.6.0"
 
 type config struct {
 	Addr                                       string
@@ -30,6 +30,7 @@ type config struct {
 	ImmichURL, ImmichKey                       string
 	FNSURL                                     string
 	LinkAddr, WebUIURL, WebUIOrigin, FNSPortal string
+	MealiePortal, ImmichPortal                 string
 }
 
 type server struct {
@@ -43,7 +44,7 @@ func newServer(cfg config) *server {
 	store := newTokenStore(cfg.StorePath)
 	fns := newFNSClient(cfg.FNSURL, store)
 	if cfg.LinkAddr != "" {
-		fns.linkURL = cfg.WebUIOrigin + obsidianLinkPath
+		fns.linkURL = cfg.WebUIOrigin + connectionsPath + "#obsidian"
 	}
 	return &server{
 		cfg:   cfg,
@@ -71,6 +72,8 @@ func main() {
 		WebUIURL:             os.Getenv("WEBUI_URL"),
 		WebUIOrigin:          os.Getenv("WEBUI_ORIGIN"),
 		FNSPortal:            os.Getenv("FNS_PORTAL"),
+		MealiePortal:         os.Getenv("MEALIE_PORTAL"),
+		ImmichPortal:         os.Getenv("IMMICH_PORTAL"),
 	}
 	if cfg.JWTSecret == "" {
 		log.Fatal("JWT_SECRET is required: set it to Open WebUI's FORWARD_USER_INFO_HEADER_JWT_SECRET")
@@ -82,7 +85,10 @@ func main() {
 			log.Fatal("LINK_ADDR requires WEBUI_URL, WEBUI_ORIGIN, FNS_PORTAL, and FNS_URL")
 		}
 		link := http.NewServeMux()
-		link.HandleFunc(obsidianLinkPath, s.obsidianLink)
+		link.HandleFunc(connectionsPath, s.connections)
+		link.HandleFunc("GET "+obsidianLinkPath, func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, connectionsPath+"#obsidian", http.StatusSeeOther)
+		})
 		go func() {
 			log.Fatal((&http.Server{
 				Addr: cfg.LinkAddr, Handler: link, ReadHeaderTimeout: 5 * time.Second,

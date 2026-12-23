@@ -15,40 +15,33 @@ Open WebUI, given `ENABLE_FORWARD_USER_INFO_HEADERS=true` and a
 `X-OpenWebUI-User-Jwt` header carrying the caller's `sub` (id), `email`, `name`
 and `role`. This server verifies that JWT with the same secret — which both
 authenticates Open WebUI and names the person — and never trusts a plain header.
-So it must only be reachable on a private network.
+Keep the MCP listener on a private network.
 
 ## Per-user tokens, with a shared fallback
 
 Seafile mints a token per person automatically using the caller's `email` (and
 refreshes it once on `401 Unauthorized`).
-Mealie, Immich, and Obsidian FNS need a credential the person supplies once;
-the server stores it keyed by their Open WebUI id:
+Mealie, Immich, and Obsidian Fast Note Sync use credentials saved against the
+person's Open WebUI user ID. Mealie and Immich can use a shared fallback from
+the server environment (`MEALIE_TOKEN`, `IMMICH_KEY`). Use `token_status` to inspect
+the current account and connections.
 
-```
-set_token(app="immich", token="...")     # or app="mealie", app="obsidian" (alias: "fns")
-```
+### Connected Apps
 
-For `obsidian`, mint a REST token in the Fast Note Sync WebGUI
-with scope `p:rest c:* f:*` or `c:openwebui-tools`.
+Set `LINK_ADDR` to enable the browser page on a dedicated listener. On the Open
+WebUI origin, route `/connections` and the legacy `/connections/obsidian` path to
+that listener. Set `WEBUI_ORIGIN` to the public Open WebUI origin and `WEBUI_URL`
+to its internal service URL. Set `FNS_PORTAL`, `MEALIE_PORTAL`, and `IMMICH_PORTAL`
+to the apps' browser URLs.
 
-Every call uses the person's token if present, else the shared token from the
-server's environment (where supported: `MEALIE_TOKEN`, `IMMICH_KEY`).
-`set_token` with an empty token forgets it. Call `token_status` to inspect your
-logged-in identity and which apps have tokens or auto-auth configured.
+Sign in to Open WebUI and open `/connections` to save, replace, or remove a
+personal credential. For Obsidian, create a Fast Note Sync REST token with
+scope `p:rest c:openwebui-tools f:note_rw`, optionally restricted to specific
+vaults. For Mealie and Immich, create a token or key in the app's account
+settings. The server checks the submitted credential with its app before saving it.
 
-### Obsidian browser setup
-
-Set `LINK_ADDR` to enable the connection page on a dedicated listener. Route
-only `/connections/obsidian` from the Open WebUI origin to that listener.
-Set `WEBUI_ORIGIN` to the public Open WebUI origin, `WEBUI_URL` to its internal
-service URL, and `FNS_PORTAL` to the Fast Note Sync WebGUI URL.
-
-Sign in to Open WebUI and open `/connections/obsidian`. Create a token in the
-Fast Note Sync WebGUI with scope `p:rest c:openwebui-tools f:note_rw`, optionally
-restricted to specific vaults, then save it on the connection page. The page
-verifies the Open WebUI browser session and stores the token for that user.
-It also lets the user disconnect. When enabled, Obsidian token management
-takes place through this page.
+Installations without `LINK_ADDR` can still use `set_token`. Pass an empty token
+to remove the saved credential.
 
 ## Tools
 
@@ -58,7 +51,7 @@ takes place through this page.
 | Mealie | `mealie_search`, `mealie_recipe`, `mealie_random`, `mealie_tags`, `mealie_create_recipe`, `mealie_import_recipe_url`, `mealie_update_recipe`, `mealie_delete_recipe`, `mealie_mealplans`, `mealie_shopping_lists`, `mealie_shopping_add_item`, `mealie_shopping_update_item` |
 | Immich | `immich_search`, `immich_albums`, `immich_album`, `immich_asset`, `immich_people`, `immich_create_album`, `immich_update_album`, `immich_album_assets`, `immich_update_asset`, `immich_delete_assets`, `immich_tags`, `immich_tag_assets` |
 | Obsidian FNS | `fns_vaults`, `fns_folder_tree`, `fns_folder_create`, `fns_folder_delete`, `fns_notes_list`, `fns_note_get`, `fns_note_save`, `fns_note_append`, `fns_note_prepend`, `fns_note_replace`, `fns_note_frontmatter`, `fns_note_rename`, `fns_note_delete`, `fns_note_restore`, `fns_note_links` |
-| Auth | `set_token`, `token_status` |
+| Auth | `token_status`, `set_token` (browser page disabled) |
 
 ## Run
 
