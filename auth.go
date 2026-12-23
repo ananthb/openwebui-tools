@@ -57,6 +57,10 @@ func auth(secret string, next http.Handler) http.Handler {
 			Name:  str(claims["name"]),
 			Role:  str(claims["role"]),
 		}
+		if u.ID == "" {
+			http.Error(w, "missing user identity", http.StatusUnauthorized)
+			return
+		}
 		ctx := context.WithValue(r.Context(), ctxKey{}, u)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})

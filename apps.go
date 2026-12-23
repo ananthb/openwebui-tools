@@ -144,6 +144,7 @@ func (s *tokenStore) get(user, app string) (string, bool) {
 func (s *tokenStore) set(user, app, token string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	previous, existed := s.data[user][app]
 	if s.data[user] == nil {
 		s.data[user] = map[string]string{}
 	}
@@ -152,7 +153,15 @@ func (s *tokenStore) set(user, app, token string) error {
 	} else {
 		s.data[user][app] = token
 	}
-	return s.save()
+	if err := s.save(); err != nil {
+		if existed {
+			s.data[user][app] = previous
+		} else {
+			delete(s.data[user], app)
+		}
+		return err
+	}
+	return nil
 }
 
 func (s *tokenStore) save() error {
@@ -179,10 +188,11 @@ func (s *server) appToken(user *User, app, shared string) string {
 }
 
 func (s *server) registerAuthTools(srv *mcp.Server) {
-	mcp.AddTool(srv, &mcp.Tool{
-		Name:        "set_token",
-		Description: "Store your personal token for an app (mealie, immich, or obsidian; fns is accepted as an alias for obsidian). For obsidian, mint a REST token in the Fast Note Sync WebGUI with scope p:rest c:* f:* or c:openwebui-tools. Call with an empty token to forget it.",
-	}, s.setToken)
+	description := "Store your personal token for an app (mealie, immich, or obsidian; fns is accepted as an alias for obsidian). For obsidian, mint a REST token in the Fast Note Sync WebGUI with scope p:rest c:* f:* or c:openwebui-tools. Call with an empty token to forget it."
+	if s.cfg.LinkAddr != "" {
+		description = "Store or forget your personal Mealie or Immich token. Manage Obsidian at " + s.fns.linkURL
+	}
+	mcp.AddTool(srv, &mcp.Tool{Name: "set_token", Description: description}, s.setToken)
 	mcp.AddTool(srv, &mcp.Tool{Name: "token_status", Description: "Show the logged-in user and which apps have tokens or auto-auth configured."}, s.tokenStatus)
 }
 
@@ -194,6 +204,9 @@ func (s *server) setToken(ctx context.Context, _ *mcp.CallToolRequest, in tokenI
 	app := strings.ToLower(strings.TrimSpace(in.App))
 	if app == "fns" {
 		app = "obsidian"
+	}
+	if app == "obsidian" && s.cfg.LinkAddr != "" {
+		return fail(fmt.Errorf("manage Obsidian at %s", s.fns.linkURL))
 	}
 	if app != "mealie" && app != "immich" && app != "obsidian" {
 		return fail(fmt.Errorf("app must be mealie, immich, or obsidian"))

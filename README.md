@@ -36,6 +36,20 @@ server's environment (where supported: `MEALIE_TOKEN`, `IMMICH_KEY`).
 `set_token` with an empty token forgets it. Call `token_status` to inspect your
 logged-in identity and which apps have tokens or auto-auth configured.
 
+### Obsidian browser setup
+
+Set `LINK_ADDR` to enable the connection page on a dedicated listener. Route
+only `/connections/obsidian` from the Open WebUI origin to that listener.
+Set `WEBUI_ORIGIN` to the public Open WebUI origin, `WEBUI_URL` to its internal
+service URL, and `FNS_PORTAL` to the Fast Note Sync WebGUI URL.
+
+Sign in to Open WebUI and open `/connections/obsidian`. Create a token in the
+Fast Note Sync WebGUI with scope `p:rest c:openwebui-tools f:note_rw`, optionally
+restricted to specific vaults, then save it on the connection page. The page
+verifies the Open WebUI browser session and stores the token for that user.
+It also lets the user disconnect. When enabled, Obsidian token management
+takes place through this page.
+
 ## Tools
 
 | app | tools |
