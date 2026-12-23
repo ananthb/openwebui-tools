@@ -11,23 +11,25 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const version = "v0.4.2"
+const version = "v0.5.0"
 
 type config struct {
-	Addr                   string
-	JWTSecret              string
-	StorePath              string
-	SeafileBase            string
-	SeafileAdminEmail      string
-	SeafileAdminPassword   string
-	SeafileAdminToken      string
-	MealieURL, MealieToken string
-	ImmichURL, ImmichKey   string
-	FNSURL                 string
+	Addr                                       string
+	JWTSecret                                  string
+	StorePath                                  string
+	SeafileBase                                string
+	SeafileAdminEmail                          string
+	SeafileAdminPassword                       string
+	SeafileAdminToken                          string
+	MealieURL, MealieToken                     string
+	ImmichURL, ImmichKey                       string
+	FNSURL                                     string
+	LinkAddr, WebUIURL, WebUIOrigin, FNSPortal string
 }
 
 type server struct {
@@ -39,11 +41,15 @@ type server struct {
 
 func newServer(cfg config) *server {
 	store := newTokenStore(cfg.StorePath)
+	fns := newFNSClient(cfg.FNSURL, store)
+	if cfg.LinkAddr != "" {
+		fns.linkURL = cfg.WebUIOrigin + obsidianLinkPath
+	}
 	return &server{
 		cfg:   cfg,
 		store: store,
 		sf:    newSeafileClient(cfg.SeafileBase, cfg.SeafileAdminEmail, cfg.SeafileAdminPassword, cfg.SeafileAdminToken),
-		fns:   newFNSClient(cfg.FNSURL, store),
+		fns:   fns,
 	}
 }
 
@@ -61,12 +67,29 @@ func main() {
 		ImmichURL:            os.Getenv("IMMICH_URL"),
 		ImmichKey:            os.Getenv("IMMICH_KEY"),
 		FNSURL:               os.Getenv("FNS_URL"),
+		LinkAddr:             os.Getenv("LINK_ADDR"),
+		WebUIURL:             os.Getenv("WEBUI_URL"),
+		WebUIOrigin:          os.Getenv("WEBUI_ORIGIN"),
+		FNSPortal:            os.Getenv("FNS_PORTAL"),
 	}
 	if cfg.JWTSecret == "" {
 		log.Fatal("JWT_SECRET is required: set it to Open WebUI's FORWARD_USER_INFO_HEADER_JWT_SECRET")
 	}
 
 	s := newServer(cfg)
+	if cfg.LinkAddr != "" {
+		if cfg.WebUIURL == "" || cfg.WebUIOrigin == "" || cfg.FNSPortal == "" || cfg.FNSURL == "" {
+			log.Fatal("LINK_ADDR requires WEBUI_URL, WEBUI_ORIGIN, FNS_PORTAL, and FNS_URL")
+		}
+		link := http.NewServeMux()
+		link.HandleFunc(obsidianLinkPath, s.obsidianLink)
+		go func() {
+			log.Fatal((&http.Server{
+				Addr: cfg.LinkAddr, Handler: link, ReadHeaderTimeout: 5 * time.Second,
+				ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second,
+			}).ListenAndServe())
+		}()
+	}
 
 	srv := mcp.NewServer(&mcp.Implementation{Name: "openwebui-tools", Version: version}, nil)
 	s.register(srv)

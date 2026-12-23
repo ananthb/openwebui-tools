@@ -18,6 +18,7 @@ const fnsClientName = "openwebui-tools"
 type FNSClient struct {
 	baseURL string
 	store   *tokenStore
+	linkURL string
 }
 
 func newFNSClient(baseURL string, store *tokenStore) *FNSClient {
@@ -36,6 +37,9 @@ func (c *FNSClient) userToken(userID string) (string, error) {
 	}
 	tok, ok := c.store.get(userID, "obsidian")
 	if !ok {
+		if c.linkURL != "" {
+			return "", fmt.Errorf("connect Obsidian at %s", c.linkURL)
+		}
 		return "", fmt.Errorf("no Obsidian token: call set_token(app=\"obsidian\", token=...) once (mint a REST token in the Fast Note Sync WebGUI with scope p:rest c:* f:* or c:openwebui-tools)")
 	}
 	return tok, nil
@@ -46,6 +50,16 @@ func (c *FNSClient) doUser(ctx context.Context, userID, method, apiPath string, 
 	if err != nil {
 		return nil, err
 	}
+	return c.doToken(ctx, tok, method, apiPath, payload)
+}
+
+type fnsEnvelope struct {
+	Status  *bool
+	Code    int
+	Message string
+}
+
+func (c *FNSClient) doToken(ctx context.Context, tok, method, apiPath string, payload any) ([]byte, error) {
 	headers := map[string]string{
 		"Authorization": "Bearer " + tok,
 		"X-Client":      fnsClientName,
@@ -54,11 +68,19 @@ func (c *FNSClient) doUser(ctx context.Context, userID, method, apiPath string, 
 	if err != nil {
 		return nil, err
 	}
-	if code == http.StatusUnauthorized {
-		return nil, fmt.Errorf("obsidian token rejected (401): it may be expired or revoked — mint a new REST token in the Fast Note Sync WebGUI and call set_token(app=\"obsidian\", token=...): %s", snippet(b))
+	var envelope fnsEnvelope
+	_ = json.Unmarshal(b, &envelope)
+	if code == http.StatusUnauthorized || (envelope.Status != nil && !*envelope.Status && envelope.Code >= 306 && envelope.Code <= 310) {
+		if c.linkURL != "" {
+			return nil, fmt.Errorf("Obsidian token rejected: reconnect at %s", c.linkURL)
+		}
+		return nil, fmt.Errorf(`obsidian token rejected (401): renew it and call set_token(app="obsidian", token=...)`)
 	}
-	if code >= 400 {
-		return nil, fmt.Errorf("fns http %d: %s", code, snippet(b))
+	if code < 200 || code >= 300 {
+		return nil, fmt.Errorf("Fast Note Sync HTTP %d", code)
+	}
+	if envelope.Status != nil && !*envelope.Status {
+		return nil, fmt.Errorf("Fast Note Sync rejected the request (code %d): %s", envelope.Code, envelope.Message)
 	}
 	return b, nil
 }
@@ -159,7 +181,7 @@ func (s *server) fnsCall(ctx context.Context, method, apiPath string, payload an
 	}
 	b, err := s.fns.doUser(ctx, u.ID, method, apiPath, payload)
 	if err != nil {
-		return fail(err)
+		return fnsFailure(err)
 	}
 	if len(strings.TrimSpace(string(b))) == 0 {
 		return text("ok")
@@ -168,6 +190,13 @@ func (s *server) fnsCall(ctx context.Context, method, apiPath string, payload an
 		return text(json.RawMessage(b))
 	}
 	return text(string(b))
+}
+
+func fnsFailure(err error) (*mcp.CallToolResult, any, error) {
+	return &mcp.CallToolResult{
+		IsError: true,
+		Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}},
+	}, nil, nil
 }
 
 func (s *server) fnsVaults(ctx context.Context, _ *mcp.CallToolRequest, _ Empty) (*mcp.CallToolResult, any, error) {
@@ -315,11 +344,11 @@ func (s *server) fnsNoteLinks(ctx context.Context, _ *mcp.CallToolRequest, in fn
 	q := url.Values{"vault": {in.Vault}, "path": {in.Path}}.Encode()
 	back, err := s.fns.doUser(ctx, u.ID, http.MethodGet, "/api/note/backlinks?"+q, nil)
 	if err != nil {
-		return fail(err)
+		return fnsFailure(err)
 	}
 	out, err := s.fns.doUser(ctx, u.ID, http.MethodGet, "/api/note/outlinks?"+q, nil)
 	if err != nil {
-		return fail(err)
+		return fnsFailure(err)
 	}
 	return text(map[string]any{
 		"backlinks": json.RawMessage(back),
