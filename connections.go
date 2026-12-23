@@ -11,7 +11,6 @@ import (
 )
 
 const connectionsPath = "/connections"
-const obsidianLinkPath = connectionsPath + "/obsidian"
 
 var connectionsPage = template.Must(template.New("connections").Parse(`<!doctype html>
 <html lang="en">

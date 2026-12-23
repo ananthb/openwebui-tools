@@ -16,7 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const version = "v0.6.0"
+const version = "v0.6.1"
 
 type config struct {
 	Addr                                       string
@@ -86,9 +86,6 @@ func main() {
 		}
 		link := http.NewServeMux()
 		link.HandleFunc(connectionsPath, s.connections)
-		link.HandleFunc("GET "+obsidianLinkPath, func(w http.ResponseWriter, r *http.Request) {
-			http.Redirect(w, r, connectionsPath+"#obsidian", http.StatusSeeOther)
-		})
 		go func() {
 			log.Fatal((&http.Server{
 				Addr: cfg.LinkAddr, Handler: link, ReadHeaderTimeout: 5 * time.Second,
