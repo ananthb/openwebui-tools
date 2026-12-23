@@ -29,8 +29,7 @@ the current account and connections.
 ### Connected Apps
 
 Set `LINK_ADDR` to enable the browser page on a dedicated listener. On the Open
-WebUI origin, route `/connections` and the legacy `/connections/obsidian` path to
-that listener. Set `WEBUI_ORIGIN` to the public Open WebUI origin and `WEBUI_URL`
+WebUI origin, route `/connections` to that listener. Set `WEBUI_ORIGIN` to the public Open WebUI origin and `WEBUI_URL`
 to its internal service URL. Set `FNS_PORTAL`, `MEALIE_PORTAL`, and `IMMICH_PORTAL`
 to the apps' browser URLs.
 
