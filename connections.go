@@ -14,45 +14,237 @@ const connectionsPath = "/connections"
 
 var connectionsPage = template.Must(template.New("connections").Parse(`<!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Connected Apps</title>
 <style>
-body { font: 1rem/1.55 system-ui, sans-serif; color-scheme: light dark; max-width: 36rem; margin: 8vh auto; padding: 0 1.25rem; }
-input { display: block; box-sizing: border-box; width: 100%; padding: .6rem; margin: .4rem 0 1rem; }
-button { padding: .5rem 1rem; cursor: pointer; }
-form + form { margin-top: 1rem; }
-section { border-top: 1px solid GrayText; padding: .8rem 0 1.2rem; }
-section h2 { margin-bottom: .25rem; }
+:root {
+  color-scheme: light dark;
+  --canvas: #f4f6fa;
+  --surface: #fff;
+  --panel: #f8f9fc;
+  --ink: #1a2233;
+  --muted: #546174;
+  --border: #dbe2ec;
+  --field-border: #7a889c;
+  --accent: #264fba;
+  --accent-hover: #1d3e96;
+  --button-text: #fff;
+  --success-bg: #e3f4ea;
+  --success-ink: #1b6340;
+  --warning-bg: #fff1da;
+  --warning-ink: #784b0f;
+  --danger: #a3263e;
+  --danger-bg: #fcebf0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #121823;
+    --surface: #1b2433;
+    --panel: #202b3e;
+    --ink: #edf2fb;
+    --muted: #afbcd0;
+    --border: #39465a;
+    --field-border: #7f91ac;
+    --accent: #a2baff;
+    --accent-hover: #c2d0ff;
+    --button-text: #142652;
+    --success-bg: #233e35;
+    --success-ink: #a3e6bd;
+    --warning-bg: #433522;
+    --warning-ink: #f8d596;
+    --danger: #ffb2bd;
+    --danger-bg: #442b38;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+main {
+  width: min(100% - 2rem, 56rem);
+  margin-inline: auto;
+  padding-block: clamp(1.5rem, 5vw, 4rem);
+}
+a { color: var(--accent); text-underline-offset: .2em; }
+a:hover { color: var(--accent-hover); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.back { font-size: .875rem; font-weight: 650; }
+.page-header { margin-bottom: 1.75rem; }
+h1 {
+  margin: .75rem 0 .35rem;
+  font-size: clamp(2rem, 5vw, 2.75rem);
+  line-height: 1.13;
+  letter-spacing: -.035em;
+}
+.account { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+.account strong { color: var(--ink); font-weight: 600; }
+.cards { display: grid; gap: 1.125rem; }
+.app-card {
+  scroll-margin-block: 1rem;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+}
+.app-card:target { border-color: var(--accent); }
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .625rem;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+h2 { margin: 0; font-size: 1.25rem; letter-spacing: -.02em; }
+.status {
+  padding: .25rem .625rem;
+  border-radius: 2rem;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: .8125rem;
+  font-weight: 650;
+}
+.status-personal { background: var(--success-bg); color: var(--success-ink); }
+.status-shared { background: var(--warning-bg); color: var(--warning-ink); }
+.app-body {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+  gap: 1.125rem;
+  padding: 1.25rem;
+  align-items: start;
+}
+.setup { min-width: 0; }
+.setup p { margin: 0 0 .75rem; color: var(--muted); }
+.setup a { font-weight: 600; }
+.new-tab { font-size: .8125rem; font-weight: 400; }
+code {
+  border-radius: .3rem;
+  background: var(--panel);
+  color: var(--ink);
+  padding: .12em .3em;
+  box-decoration-break: clone;
+  overflow-wrap: anywhere;
+}
+.credential {
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: .75rem;
+  background: var(--panel);
+}
+.credential p:first-child { margin-top: 0; }
+label { display: block; margin-bottom: .375rem; font-size: .875rem; font-weight: 650; }
+.field {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: .625rem;
+}
+input[type="password"] {
+  flex: 1 1 12rem;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: .55rem .65rem;
+  border: 1px solid var(--field-border);
+  border-radius: .5rem;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+button {
+  min-height: 2.75rem;
+  padding: .55rem .85rem;
+  border: 1px solid transparent;
+  border-radius: .5rem;
+  font: 650 .875rem/1.4 system-ui, sans-serif;
+  cursor: pointer;
+}
+.save { background: var(--accent); color: var(--button-text); }
+.save:hover { background: var(--accent-hover); }
+.remove-form {
+  margin-top: .875rem;
+  padding-top: .75rem;
+  border-top: 1px solid var(--border);
+}
+.remove-form:first-child { margin: 0; padding: 0; border: 0; }
+.remove { background: transparent; color: var(--danger); }
+.remove:hover { background: var(--danger-bg); }
+.feedback {
+  margin: .75rem 0 0;
+  padding: .65rem .75rem;
+  border-radius: .5rem;
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: .875rem;
+}
+@media (max-width: 43rem) {
+  .app-body { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 26rem) {
+  .app-header, .app-body { padding: .875rem; }
+  .field .save { width: 100%; }
+}
 </style>
+</head>
+<body>
 <main>
+<header class="page-header">
+<a class="back" href="/"><span aria-hidden="true">← </span>Open WebUI</a>
 <h1>Connected Apps</h1>
-<p>Signed in to Open WebUI as {{.Email}}.</p>
+<p class="account">Signed in as <strong>{{.Email}}</strong></p>
+</header>
+<div class="cards">
 {{range .Apps}}
-<section id="{{.ID}}">
-<h2>{{.Name}}</h2>
-<p>{{if .Connected}}Personal credential saved.{{else if .Shared}}Using a shared credential.{{else}}No personal credential saved.{{end}}</p>
-{{if .Message}}<p role="status">{{.Message}}</p>{{end}}
+<section class="app-card" id="{{.ID}}" aria-labelledby="heading-{{.ID}}">
+<header class="app-header">
+<h2 id="heading-{{.ID}}">{{.Name}}</h2>
+{{if not .Enabled}}<span class="status">Unavailable</span>
+{{else if .Connected}}<span class="status status-personal">Personal credential saved</span>
+{{else if .Shared}}<span class="status status-shared">Using a shared credential</span>
+{{else}}<span class="status">No credential saved</span>{{end}}
+</header>
+{{if or .Enabled .Connected .Message}}
+<div class="app-body">
+<div class="setup">
 {{if .Enabled}}
-<p>{{if .Portal}}<a href="{{.Portal}}" target="_blank" rel="noopener noreferrer">Open {{.Name}}</a>. {{end}}
-{{if eq .ID "obsidian"}}Create a Fast Note Sync API token with scope <code>p:rest c:openwebui-tools f:note_rw</code>.
-{{else if eq .ID "mealie"}}Create an API token under your profile's API Tokens settings.
-{{else}}Create an API key under Account Settings → API Keys. Choose permissions for the actions you want to use.{{end}}</p>
+<p>{{if eq .ID "obsidian"}}Create a Fast Note Sync API token with scope <code>p:rest c:openwebui-tools f:note_rw</code>.
+{{else if eq .ID "mealie"}}Create an API token in your profile under <strong>API Tokens</strong>.
+{{else}}Create an API key in <strong>Account Settings → API Keys</strong> with permissions for the actions you want to use.{{end}}</p>
+{{if .Portal}}<a href="{{.Portal}}" target="_blank" rel="noopener noreferrer">Open {{.Name}} <span aria-hidden="true">↗</span><span class="new-tab"> (new tab)</span></a>{{end}}
+{{end}}
+</div>
+<div class="credential">
+{{if .Enabled}}
 <form method="post" action="/connections">
 <input type="hidden" name="app" value="{{.ID}}">
 <label for="token-{{.ID}}">{{.Credential}}</label>
+<div class="field">
 <input id="token-{{.ID}}" name="token" type="password" autocomplete="off" required maxlength="8192">
-<button name="action" value="connect">{{if .Connected}}Replace credential{{else}}Save credential{{end}}</button>
+<button class="save" name="action" value="connect">{{if .Connected}}Replace{{else}}Save{{end}}</button>
+</div>
 </form>
-{{else}}<p>This app is unavailable.</p>{{end}}
-{{if .Connected}}<form method="post" action="/connections">
+{{end}}
+{{if .Connected}}
+<form class="remove-form" method="post" action="/connections">
 <input type="hidden" name="app" value="{{.ID}}">
-<button name="action" value="disconnect">Remove personal credential</button>
-</form>{{end}}
+<button class="remove" name="action" value="disconnect">Remove personal credential</button>
+</form>
+{{end}}
+{{if .Message}}<p class="feedback" role="alert">{{.Message}}</p>{{end}}
+</div>
+</div>
+{{end}}
 </section>
 {{end}}
-<p><a href="/">Return to Open WebUI</a></p>
+</div>
 </main>
+</body>
 </html>`))
 
 var sessionClient = &http.Client{
