@@ -139,14 +139,13 @@ code {
 }
 .credential p:first-child { margin-top: 0; }
 label { display: block; margin-bottom: .375rem; font-size: .875rem; font-weight: 650; }
-.field {
+.credential-actions {
   display: flex;
-  align-items: stretch;
-  flex-wrap: wrap;
+  align-items: center;
   gap: .625rem;
 }
+.credential form + .credential-actions { margin-top: .75rem; }
 input[type="password"] {
-  flex: 1 1 12rem;
   width: 100%;
   min-width: 0;
   min-height: 2.75rem;
@@ -167,13 +166,7 @@ button {
 }
 .save { background: var(--accent); color: var(--button-text); }
 .save:hover { background: var(--accent-hover); }
-.remove-form {
-  margin-top: .875rem;
-  padding-top: .75rem;
-  border-top: 1px solid var(--border);
-}
-.remove-form:first-child { margin: 0; padding: 0; border: 0; }
-.remove { background: transparent; color: var(--danger); }
+.remove { background: var(--surface); border-color: var(--border); color: var(--danger); }
 .remove:hover { background: var(--danger-bg); }
 .feedback {
   margin: .75rem 0 0;
@@ -188,7 +181,6 @@ button {
 }
 @media (max-width: 26rem) {
   .app-header, .app-body { padding: .875rem; }
-  .field .save { width: 100%; }
 }
 </style>
 </head>
@@ -221,20 +213,22 @@ button {
 </div>
 <div class="credential">
 {{if .Enabled}}
-<form method="post" action="/connections">
+<form id="save-{{.ID}}" method="post" action="/connections">
 <input type="hidden" name="app" value="{{.ID}}">
 <label for="token-{{.ID}}">{{.Credential}}</label>
-<div class="field">
 <input id="token-{{.ID}}" name="token" type="password" autocomplete="off" required maxlength="8192">
-<button class="save" name="action" value="connect">{{if .Connected}}Replace{{else}}Save{{end}}</button>
-</div>
 </form>
 {{end}}
+{{if or .Enabled .Connected}}
+<div class="credential-actions">
+{{if .Enabled}}<button class="save" form="save-{{.ID}}" name="action" value="connect">{{if .Connected}}Replace{{else}}Save{{end}}</button>{{end}}
 {{if .Connected}}
-<form class="remove-form" method="post" action="/connections">
+<form method="post" action="/connections">
 <input type="hidden" name="app" value="{{.ID}}">
-<button class="remove" name="action" value="disconnect">Remove personal credential</button>
+<button class="remove" aria-label="Remove {{.Name}} credential" name="action" value="disconnect">Remove</button>
 </form>
+{{end}}
+</div>
 {{end}}
 {{if .Message}}<p class="feedback" role="alert">{{.Message}}</p>{{end}}
 </div>
