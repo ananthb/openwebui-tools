@@ -49,6 +49,19 @@ func TestObsidianLink(t *testing.T) {
 	if w := request("GET", "", "", "", ""); w.Code != http.StatusSeeOther {
 		t.Fatalf("anonymous request got %d", w.Code)
 	}
+	page := request("GET", "", "alice-session", "", "")
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "alice@example.com") {
+		t.Fatalf("signed-in account missing from page, status %d", page.Code)
+	}
+	if got := page.Header().Get("Referrer-Policy"); got != "same-origin" {
+		t.Fatalf("Referrer-Policy = %q, want same-origin for browser form submissions", got)
+	}
+	if got := page.Header().Get("Cache-Control"); got != "no-store, no-transform" {
+		t.Fatalf("Cache-Control = %q, want no-store, no-transform for account details", got)
+	}
+	if w := request("POST", "null", "alice-session", "connect", "valid-token"); w.Code != http.StatusForbidden {
+		t.Fatalf("opaque origin got %d", w.Code)
+	}
 	if w := request("POST", "https://other.example", "alice-session", "connect", "valid-token"); w.Code != http.StatusForbidden {
 		t.Fatalf("cross-origin request got %d", w.Code)
 	}
